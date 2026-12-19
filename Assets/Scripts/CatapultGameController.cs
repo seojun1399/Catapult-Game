@@ -108,7 +108,8 @@ public sealed class CatapultGameController : MonoBehaviour
     private string toastMessage = "";
     private float toastTimer;
     private string lastGachaResult = "";
-    private float gachaRevealTimer;
+    private bool gachaRevealActive;
+    private float gachaAnimationTime;
     private string statusMessage = "\uc870\uc900\ud574 \ud45c\uc801\uc744 \ub9de\ud788\uc138\uc694.";
 
     private GUIStyle titleStyle;
@@ -152,6 +153,14 @@ public sealed class CatapultGameController : MonoBehaviour
 
     private void Update()
     {
+        toastTimer = Mathf.Max(0f, toastTimer - Time.unscaledDeltaTime);
+        if (gachaRevealActive)
+        {
+            float previousAnimationTime = gachaAnimationTime;
+            gachaAnimationTime += Time.unscaledDeltaTime;
+            if (previousAnimationTime < 2.55f && gachaAnimationTime >= 2.55f) audioFeedback.PlayVictory();
+        }
+
         Keyboard keyboard = Keyboard.current;
         if (keyboard == null)
         {
@@ -184,25 +193,41 @@ public sealed class CatapultGameController : MonoBehaviour
 
         if (keyboard.enterKey.wasPressedThisFrame)
         {
-            switch (state)
+            if (gachaRevealActive)
             {
-                case SessionState.Lobby:
-                    state = SessionState.DifficultySelect;
+                if (gachaAnimationTime < 3.15f)
+                {
+                    gachaAnimationTime = 3.15f;
+                    audioFeedback.PlayVictory();
+                }
+                else
+                {
+                    gachaRevealActive = false;
                     audioFeedback.PlayMenuSelect();
-                    break;
-                case SessionState.DifficultySelect:
-                    state = SessionState.StageSelect;
-                    audioFeedback.PlayMenuSelect();
-                    break;
-                case SessionState.StageSelect:
-                    BeginStage(selectedStageIndex, true);
-                    break;
-                case SessionState.StageClear:
-                    StartNextStage();
-                    break;
-                case SessionState.CampaignClear:
-                    OpenLobby();
-                    break;
+                }
+            }
+            else
+            {
+                switch (state)
+                {
+                    case SessionState.Lobby:
+                        state = SessionState.DifficultySelect;
+                        audioFeedback.PlayMenuSelect();
+                        break;
+                    case SessionState.DifficultySelect:
+                        state = SessionState.StageSelect;
+                        audioFeedback.PlayMenuSelect();
+                        break;
+                    case SessionState.StageSelect:
+                        BeginStage(selectedStageIndex, true);
+                        break;
+                    case SessionState.StageClear:
+                        StartNextStage();
+                        break;
+                    case SessionState.CampaignClear:
+                        OpenLobby();
+                        break;
+                }
             }
         }
 
@@ -217,9 +242,6 @@ public sealed class CatapultGameController : MonoBehaviour
                 BeginStage(0, true);
             }
         }
-
-        toastTimer = Mathf.Max(0f, toastTimer - Time.unscaledDeltaTime);
-        gachaRevealTimer = Mathf.Max(0f, gachaRevealTimer - Time.unscaledDeltaTime);
         if (state != SessionState.Playing)
         {
             return;
@@ -648,7 +670,7 @@ public sealed class CatapultGameController : MonoBehaviour
     private void DrawLobby(float screenWidth, float screenHeight)
     {
         DrawMenuBackground(screenWidth, screenHeight);
-        if (gachaRevealTimer > 0f)
+        if (gachaRevealActive)
         {
             DrawGachaReveal(screenWidth, screenHeight);
             return;
@@ -668,7 +690,6 @@ public sealed class CatapultGameController : MonoBehaviour
         }
         DrawLobbyNavigation(screenWidth, screenHeight);
         if (toastTimer > 0f) DrawToast(screenWidth, screenHeight, toastMessage);
-        if (gachaRevealTimer > 0f) DrawGachaReveal(screenWidth, screenHeight);
     }
 
     private void DrawMenuBackground(float width, float height)
@@ -809,23 +830,158 @@ public sealed class CatapultGameController : MonoBehaviour
             return;
         }
         lastGachaResult = result;
-        gachaRevealTimer = 12f;
-        audioFeedback.PlayVictory();
+        gachaAnimationTime = 0f;
+        gachaRevealActive = true;
+        audioFeedback.PlayMenuSelect();
     }
 
     private void DrawGachaReveal(float width, float height)
     {
-        GUI.color = new Color(0.02f, 0.06f, 0.10f, 0.84f); GUI.DrawTexture(new Rect(0f, 0f, width, height), Texture2D.whiteTexture); GUI.color = Color.white;
-        Rect panel = new Rect(width * 0.5f - 330f, height * 0.5f - 250f, 660f, 500f); DrawCard(panel);
-        GUI.Label(new Rect(panel.x + 30f, panel.y + 24f, panel.width - 60f, 54f), "\uc0c1\uc790 \uac1c\ubd09!", centerStyle);
-        float pulse = 1f + Mathf.Sin(Time.unscaledTime * 8f) * 0.06f;
-        float diameter = 205f * pulse;
-        GUI.color = new Color(1f, 0.72f, 0.22f, 0.26f);
-        GUI.DrawTexture(new Rect(panel.center.x - diameter * 0.5f, panel.y + 92f - (diameter - 205f) * 0.5f, diameter, diameter), CircleSprite.texture, ScaleMode.ScaleToFit, true);
+        const float rewardRevealTime = 3.15f;
+        float elapsed = gachaAnimationTime;
+        float reveal = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((elapsed - 2.2f) / 0.95f));
+        Color rewardColor = GetGachaRewardColor();
+        GUI.color = new Color(0.015f, 0.035f, 0.075f, 0.90f); GUI.DrawTexture(new Rect(0f, 0f, width, height), Texture2D.whiteTexture);
+        float ambientPulse = 0.5f + Mathf.Sin(Time.unscaledTime * 2.2f) * 0.12f;
+        GUI.color = new Color(rewardColor.r, rewardColor.g, rewardColor.b, ambientPulse * (0.16f + reveal * 0.16f));
+        GUI.DrawTexture(new Rect(width * 0.5f - 390f, height * 0.5f - 390f, 780f, 780f), CircleSprite.texture, ScaleMode.ScaleToFit, true);
         GUI.color = Color.white;
-        DrawCrateGraphic(new Rect(panel.center.x - 86f, panel.y + 110f, 172f, 150f));
-        GUI.Label(new Rect(panel.x + 35f, panel.y + 288f, panel.width - 70f, 62f), lastGachaResult, centerStyle);
-        if (GUI.Button(new Rect(panel.x + 135f, panel.y + 410f, panel.width - 270f, 58f), "\ud655\uc778")) gachaRevealTimer = 0f;
+
+        Rect panel = new Rect(width * 0.5f - 360f, height * 0.5f - 270f, 720f, 540f);
+        DrawCard(panel);
+        GUI.Label(new Rect(panel.x + 35f, panel.y + 24f, panel.width - 70f, 48f),
+            elapsed < 1.8f ? "\uc0c1\uc790\uac00 \ud754\ub4e4\ub9bd\ub2c8\ub2e4..." : elapsed < rewardRevealTime ? "\uc5f4\ub9ac\ub294 \uc911!" : "\ubcf4\uc0c1 \ud68d\ub4dd!", centerStyle);
+
+        Vector2 chestCenter = new Vector2(panel.center.x, panel.y + 225f);
+        DrawGachaStarburst(chestCenter, elapsed, rewardColor);
+        if (elapsed < rewardRevealTime)
+        {
+            DrawAnimatedGachaCrate(new Rect(chestCenter.x - 100f, chestCenter.y - 75f, 200f, 150f), elapsed);
+            GUI.color = new Color(1f, 0.96f, 0.80f, Mathf.Lerp(0.58f, 0.98f, reveal));
+            GUI.Label(new Rect(panel.x + 60f, panel.y + 330f, panel.width - 120f, 48f), "???", centerStyle);
+            GUI.color = new Color(0.88f, 0.92f, 0.96f, 1f);
+            GUI.Label(new Rect(panel.x + 60f, panel.y + 374f, panel.width - 120f, 30f), "\uc0c1\uc790\uac00 \uc5f4\ub9ac\uace0 \uc788\uc5b4\uc694", smallStyle);
+        }
+        else
+        {
+            DrawGachaRewardMedallion(chestCenter, elapsed, rewardColor);
+            Rect resultRect = new Rect(panel.x + 45f, panel.y + 328f, panel.width - 90f, 55f);
+            GUI.color = rewardColor;
+            GUI.Label(resultRect, lastGachaResult, centerStyle);
+            GUI.color = Color.white;
+        }
+
+        GUI.backgroundColor = elapsed < rewardRevealTime ? new Color(0.77f, 0.84f, 0.90f) : rewardColor;
+        if (GUI.Button(new Rect(panel.x + 175f, panel.y + 455f, panel.width - 350f, 58f), elapsed < rewardRevealTime ? "\uac74\ub108\ub6f0\uae30" : "\ud655\uc778"))
+        {
+            if (elapsed < rewardRevealTime)
+            {
+                gachaAnimationTime = rewardRevealTime;
+                if (elapsed < 2.55f) audioFeedback.PlayVictory();
+            }
+            else
+            {
+                gachaRevealActive = false;
+                audioFeedback.PlayMenuSelect();
+            }
+        }
+        GUI.color = Color.white;
+        GUI.backgroundColor = Color.white;
+    }
+
+    private Color GetGachaRewardColor()
+    {
+        if (lastGachaResult.Contains("\uc804\uc124")) return new Color(1f, 0.58f, 0.24f, 1f);
+        if (lastGachaResult.Contains("\uc601\uc6c5")) return new Color(0.76f, 0.46f, 1f, 1f);
+        if (lastGachaResult.Contains("\ud76c\uadc0")) return new Color(0.35f, 0.78f, 1f, 1f);
+        if (lastGachaResult.Contains("\uc911\ubcf5")) return new Color(1f, 0.82f, 0.30f, 1f);
+        return new Color(1f, 0.78f, 0.32f, 1f);
+    }
+
+    private void DrawGachaStarburst(Vector2 center, float elapsed, Color color)
+    {
+        float progress = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((elapsed - 1.65f) / 0.9f));
+        if (progress <= 0f) return;
+        float alpha = (1f - Mathf.Clamp01((elapsed - 3.4f) / 1.1f)) * 0.72f;
+        for (int i = 0; i < 14; i++)
+        {
+            float angle = i * Mathf.PI * 2f / 14f + elapsed * 0.16f;
+            Vector2 direction = new Vector2(Mathf.Cos(angle), Mathf.Sin(angle));
+            float start = Mathf.Lerp(16f, 50f, progress);
+            float length = Mathf.Lerp(12f, 106f + (i % 3) * 16f, progress);
+            Rect ray = new Rect(center.x + direction.x * start, center.y + direction.y * start - 2f, length, i % 2 == 0 ? 4f : 2f);
+            DrawRotatedGachaRect(ray, new Color(color.r, color.g, color.b, alpha), angle * Mathf.Rad2Deg);
+        }
+
+        for (int i = 0; i < 18; i++)
+        {
+            float angle = i * 2.39996f + 0.3f;
+            float orbit = Mathf.Repeat(elapsed * (82f + (i % 4) * 14f) + i * 23f, 210f) * progress;
+            float size = (i % 3 == 0 ? 10f : 6f) * (1f - progress * 0.22f);
+            Vector2 point = center + new Vector2(Mathf.Cos(angle), Mathf.Sin(angle)) * orbit;
+            GUI.color = new Color(color.r, color.g, color.b, alpha * (0.45f + 0.45f * Mathf.Sin(elapsed * 9f + i)));
+            GUI.DrawTexture(new Rect(point.x - size * 0.5f, point.y - size * 0.5f, size, size), CircleSprite.texture, ScaleMode.ScaleToFit, true);
+        }
+        GUI.color = Color.white;
+    }
+
+    private void DrawAnimatedGachaCrate(Rect rect, float elapsed)
+    {
+        float shakeAmount = elapsed < 1.95f ? Mathf.Lerp(0f, 12f, Mathf.Clamp01(elapsed / 1.95f)) : Mathf.Lerp(12f, 0f, Mathf.Clamp01((elapsed - 1.95f) / 0.3f));
+        float shake = Mathf.Sin(elapsed * 42f) * shakeAmount;
+        float open = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((elapsed - 1.85f) / 0.62f));
+        float lift = open * 32f;
+        Rect body = new Rect(rect.x + 12f + shake, rect.y + 50f, rect.width - 24f, rect.height - 50f);
+
+        GUI.color = new Color(0f, 0f, 0f, 0.30f);
+        GUI.DrawTexture(new Rect(body.center.x - 86f, body.yMax + 6f, 172f, 16f), CircleSprite.texture, ScaleMode.ScaleToFit, true);
+        GUI.color = new Color(0.36f, 0.17f, 0.075f, 1f);
+        GUI.DrawTexture(body, Texture2D.whiteTexture);
+        GUI.color = new Color(0.53f, 0.27f, 0.11f, 1f);
+        GUI.DrawTexture(new Rect(body.x + 7f, body.y + 8f, body.width - 14f, 12f), Texture2D.whiteTexture);
+        GUI.DrawTexture(new Rect(body.x + 7f, body.yMax - 15f, body.width - 14f, 8f), Texture2D.whiteTexture);
+        GUI.color = new Color(0.96f, 0.69f, 0.20f, 1f);
+        GUI.DrawTexture(new Rect(body.x + body.width * 0.43f, body.y, body.width * 0.14f, body.height), Texture2D.whiteTexture);
+        GUI.DrawTexture(new Rect(body.x, body.y + 26f, body.width, 8f), Texture2D.whiteTexture);
+
+        Rect lid = new Rect(body.x - 4f, rect.y + 28f - lift, body.width + 8f, 34f);
+        Matrix4x4 previousMatrix = GUI.matrix;
+        GUIUtility.RotateAroundPivot(-58f * open, new Vector2(lid.center.x, lid.yMax));
+        GUI.color = new Color(0.66f, 0.34f, 0.13f, 1f);
+        GUI.DrawTexture(lid, Texture2D.whiteTexture);
+        GUI.color = new Color(0.88f, 0.52f, 0.20f, 1f);
+        GUI.DrawTexture(new Rect(lid.x + 3f, lid.y + 4f, lid.width - 6f, 7f), Texture2D.whiteTexture);
+        GUI.color = new Color(0.98f, 0.75f, 0.28f, 1f);
+        GUI.DrawTexture(new Rect(lid.x + lid.width * 0.43f, lid.y, lid.width * 0.14f, lid.height), Texture2D.whiteTexture);
+        GUI.matrix = previousMatrix;
+        GUI.color = Color.white;
+    }
+
+    private void DrawGachaRewardMedallion(Vector2 center, float elapsed, Color color)
+    {
+        float scale = Mathf.Lerp(0.45f, 1f, Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((elapsed - 3.0f) / 0.5f)));
+        float pulse = 1f + Mathf.Sin((elapsed - 3.15f) * 5f) * 0.035f;
+        float diameter = 156f * scale * pulse;
+        GUI.color = new Color(color.r, color.g, color.b, 0.20f);
+        GUI.DrawTexture(new Rect(center.x - diameter * 0.72f, center.y - diameter * 0.72f, diameter * 1.44f, diameter * 1.44f), CircleSprite.texture, ScaleMode.ScaleToFit, true);
+        GUI.color = new Color(color.r, color.g, color.b, 0.95f);
+        GUI.DrawTexture(new Rect(center.x - diameter * 0.5f, center.y - diameter * 0.5f, diameter, diameter), CircleSprite.texture, ScaleMode.ScaleToFit, true);
+        GUI.color = new Color(0.10f, 0.13f, 0.17f, 1f);
+        GUI.DrawTexture(new Rect(center.x - diameter * 0.36f, center.y + diameter * 0.24f, diameter * 0.72f, diameter * 0.12f), Texture2D.whiteTexture);
+        DrawRotatedGachaRect(new Rect(center.x - diameter * 0.08f, center.y - diameter * 0.30f, diameter * 0.16f, diameter * 0.59f), new Color(0.10f, 0.13f, 0.17f, 1f), -24f);
+        GUI.color = new Color(1f, 0.92f, 0.66f, 1f);
+        GUI.DrawTexture(new Rect(center.x + diameter * 0.11f, center.y - diameter * 0.31f, diameter * 0.13f, diameter * 0.13f), CircleSprite.texture, ScaleMode.ScaleToFit, true);
+        GUI.color = Color.white;
+    }
+
+    private void DrawRotatedGachaRect(Rect rect, Color color, float angle)
+    {
+        Matrix4x4 previousMatrix = GUI.matrix;
+        GUIUtility.RotateAroundPivot(angle, rect.center);
+        GUI.color = color;
+        GUI.DrawTexture(rect, Texture2D.whiteTexture);
+        GUI.matrix = previousMatrix;
+        GUI.color = Color.white;
     }
 
     private void DrawArmory(float width, float height)
