@@ -9,13 +9,14 @@ public sealed class CatapultLauncher : MonoBehaviour
     private const float MaximumPower = 19f;
     private const float ChargeDuration = 1.6f;
     private const float ArmLength = 1.25f;
+    private const float MountSpacing = 1.35f;
 
     private CatapultGameController game;
     private Vector2 pivot;
     private LineRenderer armLine;
     private LineRenderer trajectoryLine;
-    private Transform extraRig;
-    private LineRenderer extraArmLine;
+    private readonly List<Transform> companionRigs = new List<Transform>();
+    private readonly List<LineRenderer> companionArmLines = new List<LineRenderer>();
     private readonly List<CatapultProjectile> activeProjectiles = new List<CatapultProjectile>();
     private float aimAngle = 42f;
     private float chargeTime;
@@ -34,23 +35,28 @@ public sealed class CatapultLauncher : MonoBehaviour
         pivot = launchPivot;
         armLine = CreateLine("Catapult Arm", 0.19f, new Color(0.36f, 0.22f, 0.14f), 5);
         trajectoryLine = CreateLine("Aim Preview", 0.035f, new Color(0.20f, 0.29f, 0.24f, 0.58f), 4);
-        extraRig = new GameObject("Temporary Extra Catapult").transform;
-        extraRig.SetParent(transform, false);
-        extraRig.localPosition = new Vector3(2.25f, -0.18f, 0f);
-        CatapultGameController.CreateBlock("Extra Catapult Base", new Vector2(0f, -0.30f), new Vector2(1.05f, 0.20f), new Color(0.32f, 0.20f, 0.14f), extraRig, 3, false);
-        CatapultGameController.CreateBlock("Extra Catapult Support", new Vector2(0f, -0.02f), new Vector2(0.20f, 0.55f), new Color(0.48f, 0.30f, 0.18f), extraRig, 3, false);
-        extraArmLine = new GameObject("Extra Catapult Arm").AddComponent<LineRenderer>();
-        extraArmLine.transform.SetParent(extraRig, false);
-        extraArmLine.useWorldSpace = false;
-        extraArmLine.positionCount = 2;
-        extraArmLine.startWidth = 0.17f;
-        extraArmLine.endWidth = 0.17f;
-        extraArmLine.sortingOrder = 5;
-        extraArmLine.startColor = new Color(0.36f, 0.22f, 0.14f);
-        extraArmLine.endColor = new Color(0.36f, 0.22f, 0.14f);
-        Shader lineShader = Shader.Find("Sprites/Default");
-        if (lineShader != null) extraArmLine.material = new Material(lineShader);
-        extraRig.gameObject.SetActive(false);
+        for (int i = 1; i < CatapultProfile.MaxCatapultCount + 1; i++)
+        {
+            Transform mount = new GameObject("Catapult Mount " + (i + 1)).transform;
+            mount.SetParent(transform, false);
+            mount.localPosition = new Vector3(i * MountSpacing, 0f, 0f);
+            CatapultGameController.CreateBlock("Catapult Base " + (i + 1), new Vector2(0f, -0.30f), new Vector2(1.18f, 0.20f), new Color(0.32f, 0.20f, 0.14f), mount, 3, false);
+            CatapultGameController.CreateBlock("Catapult Support " + (i + 1), new Vector2(0f, -0.02f), new Vector2(0.20f, 0.55f), new Color(0.48f, 0.30f, 0.18f), mount, 3, false);
+            LineRenderer mountArm = new GameObject("Catapult Arm " + (i + 1)).AddComponent<LineRenderer>();
+            mountArm.transform.SetParent(mount, false);
+            mountArm.useWorldSpace = false;
+            mountArm.positionCount = 2;
+            mountArm.startWidth = 0.17f;
+            mountArm.endWidth = 0.17f;
+            mountArm.sortingOrder = 5;
+            mountArm.startColor = new Color(0.36f, 0.22f, 0.14f);
+            mountArm.endColor = new Color(0.36f, 0.22f, 0.14f);
+            Shader lineShader = Shader.Find("Sprites/Default");
+            if (lineShader != null) mountArm.material = new Material(lineShader);
+            companionRigs.Add(mount);
+            companionArmLines.Add(mountArm);
+            mount.gameObject.SetActive(false);
+        }
         UpdateVisuals();
     }
 
@@ -112,10 +118,9 @@ public sealed class CatapultLauncher : MonoBehaviour
         int projectileCount = game.ProjectileCount;
         for (int i = 0; i < projectileCount; i++)
         {
-            float spread = i == 0 ? 0f : (i == 1 ? -4f : 4f);
-            float radians = (aimAngle + spread) * Mathf.Deg2Rad;
+            float radians = aimAngle * Mathf.Deg2Rad;
             Vector2 direction = new Vector2(Mathf.Cos(radians), Mathf.Sin(radians));
-            Vector2 launchOrigin = i == 0 ? pivot : pivot + Vector2.right * 2.25f;
+            Vector2 launchOrigin = pivot + Vector2.right * (i * MountSpacing);
             Vector2 launchPosition = launchOrigin + direction * ArmLength;
             CatapultProjectile projectile = CatapultProjectile.Create(game, launchPosition, direction,
                 launchPower * game.ProjectilePowerMultiplier, game.ProjectileDamage);
@@ -124,6 +129,13 @@ public sealed class CatapultLauncher : MonoBehaviour
         recoilTimer = 0.22f;
         game.RegisterShot(launchPower);
         chargeTime = 0f;
+    }
+
+    public void FireRapidVolley()
+    {
+        if (game == null || !game.CanSkillAutoFire) return;
+        Launch(Mathf.Lerp(MinimumPower, MaximumPower, 0.74f));
+        UpdateVisuals();
     }
 
     public void ProjectileFinished(CatapultProjectile projectile)
@@ -180,32 +192,41 @@ public sealed class CatapultLauncher : MonoBehaviour
             return;
         }
 
-        if (extraRig != null) extraRig.gameObject.SetActive(game != null && game.ExtraCatapultActive);
-
         Vector2 direction = GetDirection();
         Vector2 muzzle = pivot + direction * ArmLength;
         armLine.SetPosition(0, pivot);
         float recoil = recoilTimer > 0f ? Mathf.Sin((1f - recoilTimer / 0.22f) * Mathf.PI) * 0.24f : 0f;
         armLine.SetPosition(1, pivot + direction * (ArmLength - recoil));
-        if (extraArmLine != null)
+        int activeCatapults = game != null ? game.ProjectileCount : 1;
+        for (int i = 0; i < companionRigs.Count; i++)
         {
-            float radians = aimAngle * Mathf.Deg2Rad;
-            extraArmLine.SetPosition(0, new Vector3(0f, -0.02f, 0f));
-            extraArmLine.SetPosition(1, new Vector3(Mathf.Cos(radians) * ArmLength, Mathf.Sin(radians) * ArmLength - 0.02f, 0f));
+            bool mountActive = i + 1 < activeCatapults;
+            if (companionRigs[i].gameObject.activeSelf != mountActive) companionRigs[i].gameObject.SetActive(mountActive);
+            if (!mountActive) continue;
+            LineRenderer mountArm = companionArmLines[i];
+            mountArm.SetPosition(0, new Vector3(0f, -0.02f, 0f));
+            mountArm.SetPosition(1, new Vector3(direction.x * (ArmLength - recoil), direction.y * (ArmLength - recoil) - 0.02f, 0f));
         }
 
-        float previewPower = Mathf.Lerp(MinimumPower, MaximumPower, isCharging ? Charge01 : 0.36f);
-        float gravity = Physics2D.gravity.y * 1.5f;
-        const int pointCount = 30;
-        const float timeStep = 0.075f;
+        float previewPower = Mathf.Lerp(MinimumPower, MaximumPower, isCharging ? Charge01 : 0f) * game.ProjectilePowerMultiplier;
+        Vector2 gravity = Physics2D.gravity * CatapultProjectile.GravityScale;
+        const int pointCount = 38;
+        const int physicsStepsPerPoint = 4;
+        float fixedStep = Time.fixedDeltaTime;
+        Vector2 simulatedPosition = muzzle;
+        Vector2 simulatedVelocity = direction * previewPower;
         trajectoryLine.positionCount = pointCount;
+        trajectoryLine.SetPosition(0, simulatedPosition);
         int visiblePoints = pointCount;
-        for (int i = 0; i < pointCount; i++)
+        for (int i = 1; i < pointCount; i++)
         {
-            float time = i * timeStep;
-            Vector2 point = muzzle + direction * previewPower * time + Vector2.up * (0.5f * gravity * time * time);
-            trajectoryLine.SetPosition(i, point);
-            if (point.y < CatapultGroundHeight)
+            for (int step = 0; step < physicsStepsPerPoint; step++)
+            {
+                simulatedVelocity += gravity * fixedStep;
+                simulatedPosition += simulatedVelocity * fixedStep;
+            }
+            trajectoryLine.SetPosition(i, simulatedPosition);
+            if (simulatedPosition.y < CatapultGroundHeight)
             {
                 visiblePoints = i + 1;
                 break;

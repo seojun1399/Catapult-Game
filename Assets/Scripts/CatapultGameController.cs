@@ -101,6 +101,7 @@ public sealed class CatapultGameController : MonoBehaviour
     private float stageStartTime;
     private float skillTimer;
     private float skillCooldown;
+    private float rapidFireShotTimer;
     private int lastClearStars;
     private int lastClearCoins;
     private float lastClearSeconds;
@@ -135,9 +136,10 @@ public sealed class CatapultGameController : MonoBehaviour
     public CatapultTarget ActiveTarget { get { return activeTarget; } }
     public Transform WorldRoot { get { return worldRoot; } }
     public int ProjectileDamage { get { return CatapultProfile.GetProjectileDamage() + (skillTimer > 0f && CatapultProfile.EquippedSkillId == 1 ? 2 + CatapultProfile.GetSkillLevel(1) : 0); } }
-    public int ProjectileCount { get { return skillTimer > 0f && CatapultProfile.EquippedSkillId == 2 ? 3 : 1; } }
+    public int ProjectileCount { get { return CatapultProfile.CatapultCount + (ExtraCatapultActive ? 1 : 0); } }
     public float ProjectilePowerMultiplier { get { return CatapultProfile.GetProjectilePowerMultiplier(); } }
     public bool ExtraCatapultActive { get { return skillTimer > 0f && CatapultProfile.EquippedSkillId == 2; } }
+    public bool CanSkillAutoFire { get { return state == SessionState.Playing && activeTarget != null && nextStageTimer <= 0f; } }
 
     private void Awake()
     {
@@ -258,6 +260,16 @@ public sealed class CatapultGameController : MonoBehaviour
         skillTimer = Mathf.Max(0f, skillTimer - Time.deltaTime);
         skillCooldown = Mathf.Max(0f, skillCooldown - Time.deltaTime);
         if (keyboard.qKey.wasPressedThisFrame) ActivateSkill();
+        if (skillTimer > 0f && CatapultProfile.EquippedSkillId == 3)
+        {
+            rapidFireShotTimer -= Time.deltaTime;
+            if (rapidFireShotTimer <= 0f && launcher != null && CanSkillAutoFire)
+            {
+                launcher.FireRapidVolley();
+                rapidFireShotTimer = Mathf.Max(0.38f, 0.92f - (CatapultProfile.GetSkillLevel(3) - 1) * 0.12f);
+            }
+        }
+        else rapidFireShotTimer = 0f;
 
         if (nextStageTimer > 0f)
         {
@@ -286,6 +298,7 @@ public sealed class CatapultGameController : MonoBehaviour
         }
         skillTimer = 8f + CatapultProfile.GetSkillLevel(skill) * 2f;
         skillCooldown = 18f;
+        rapidFireShotTimer = skill == 3 ? 0.15f : 0f;
         CatapultProfile.RecordSkillUse();
         SetToast(CatapultProfile.GetSkillName(skill) + " \ubc1c\ub3d9!");
         audioFeedback.PlayMenuSelect();
@@ -999,16 +1012,18 @@ public sealed class CatapultGameController : MonoBehaviour
             }
             else GUI.Label(new Rect(row.x + 302f, row.y + 25f, 145f, 34f), "\uc0c1\uc790\uc5d0\uc11c \ud68d\ub4dd", smallStyle);
         }
-        Rect card = new Rect(width * 0.5f + 20f, 165f, 500f, Mathf.Min(500f, height - 250f)); DrawCard(card); GUI.Label(new Rect(card.x + 26f, card.y + 18f, card.width - 52f, 42f), "\uac15\ud654", bodyStyle);
-        string[] names = { "\uacf5\uaca9\ub825", "\ubc1c\uc0ac \uc704\ub825", "\uc7ac\uc7a5\uc804 \uc18d\ub3c4" };
-        for (int i = 0; i < 3; i++)
+        Rect card = new Rect(width * 0.5f + 20f, 155f, 500f, Mathf.Min(560f, height - 225f)); DrawCard(card); GUI.Label(new Rect(card.x + 26f, card.y + 16f, card.width - 52f, 42f), "\uac15\ud654", bodyStyle);
+        string[] names = { "\uacf5\uaca9\ub825", "\ubc1c\uc0ac \uc704\ub825", "\uc7ac\uc7a5\uc804 \uc18d\ub3c4", "\ud22c\uc11d\uae30 \uc218" };
+        for (int i = 0; i < names.Length; i++)
         {
-            int level = CatapultProfile.GetUpgrade(i); int cost = CatapultProfile.GetUpgradeCost(i); GUI.Label(new Rect(card.x + 26f, card.y + 76f + i * 76f, 220f, 34f), names[i] + "  " + level + "/" + CatapultProfile.MaxUpgradeLevel, smallStyle);
+            int level = CatapultProfile.GetUpgrade(i); int cost = CatapultProfile.GetUpgradeCost(i); GUI.Label(new Rect(card.x + 26f, card.y + 70f + i * 70f, 220f, 34f), names[i] + "  " + level + "/" + CatapultProfile.MaxUpgradeLevel, smallStyle);
             GUI.backgroundColor = new Color(0.73f, 0.85f, 0.63f);
-            if (GUI.Button(new Rect(card.x + 255f, card.y + 68f + i * 76f, 215f, 48f), level >= CatapultProfile.MaxUpgradeLevel ? "\ucd5c\ub300 \ub808\ubca8" : "\uac15\ud654 " + cost)) if (CatapultProfile.TryUpgrade(i)) SetToast(names[i] + " \uac15\ud654 \uc644\ub8cc");
+            if (GUI.Button(new Rect(card.x + 255f, card.y + 62f + i * 70f, 215f, 48f), level >= CatapultProfile.MaxUpgradeLevel ? "\ucd5c\ub300 \ub808\ubca8" : "\uac15\ud654 " + cost)) if (CatapultProfile.TryUpgrade(i)) SetToast(names[i] + " \uac15\ud654 \uc644\ub8cc");
         }
-        GUI.Label(new Rect(card.x + 26f, card.y + 320f, card.width - 52f, 38f), "\uc0c1\uc790 \ubcf4\uc720 " + CatapultProfile.Crates + "\uac1c", bodyStyle); GUI.backgroundColor = new Color(1f, 0.70f, 0.28f);
-        if (GUI.Button(new Rect(card.x + 50f, card.y + 370f, 400f, 54f), "\ubf51\uae30 \ud654\uba74\uc73c\ub85c \uc774\ub3d9")) lobbyTab = LobbyTab.Gacha;
+        GUI.Label(new Rect(card.x + 26f, card.y + 354f, card.width - 52f, 34f), "\ud604\uc7ac \ub3d9\uc2dc \ubc1c\uc0ac \ud22c\uc11d\uae30  " + CatapultProfile.CatapultCount + "\ub300", bodyStyle);
+        GUI.Label(new Rect(card.x + 26f, card.y + 390f, card.width - 52f, 28f), "\ud22c\uc11d\uae30 \uc218\ub97c \uc62c\ub9ac\uba74 \ubaa8\ub4e0 \ud22c\uc11d\uae30\uac00 \ud568\uaed8 \uacf5\uaca9\ud569\ub2c8\ub2e4.", smallStyle);
+        GUI.Label(new Rect(card.x + 26f, card.y + 422f, card.width - 52f, 32f), "\uc0c1\uc790 \ubcf4\uc720 " + CatapultProfile.Crates + "\uac1c", bodyStyle); GUI.backgroundColor = new Color(1f, 0.70f, 0.28f);
+        if (GUI.Button(new Rect(card.x + 50f, card.y + 462f, 400f, 54f), "\ubf51\uae30 \ud654\uba74\uc73c\ub85c \uc774\ub3d9")) lobbyTab = LobbyTab.Gacha;
         GUI.backgroundColor = Color.white;
     }
 

@@ -3,6 +3,8 @@ using UnityEngine;
 /// <summary>Physics body fired by the catapult; resolves hits and misses.</summary>
 public sealed class CatapultProjectile : MonoBehaviour
 {
+    public const float GravityScale = 1.5f;
+
     private CatapultGameController game;
     private float launchPower;
     private int damage;
@@ -26,7 +28,7 @@ public sealed class CatapultProjectile : MonoBehaviour
 
         Rigidbody2D body = projectileObject.AddComponent<Rigidbody2D>();
         body.mass = 0.8f;
-        body.gravityScale = 1.5f;
+        body.gravityScale = GravityScale;
         body.collisionDetectionMode = CollisionDetectionMode2D.Continuous;
         body.interpolation = RigidbodyInterpolation2D.Interpolate;
         body.linearVelocity = direction * power;

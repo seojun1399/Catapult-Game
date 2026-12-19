@@ -4,6 +4,7 @@ using UnityEngine;
 public static class CatapultProfile
 {
     public const int MaxUpgradeLevel = 5;
+    public const int MaxCatapultCount = MaxUpgradeLevel + 1;
     public const int MaxSkillLevel = 3;
     public const int CratePrice = 300;
 
@@ -23,15 +24,16 @@ public static class CatapultProfile
         new CatapultData("\ubc14\uc704 \ubd84\uc1c4\uae30", "\uc601\uc6c5", "\ubb34\uac70\uc6b4 \ub3cc\ub85c \ucd94\uac00 \ud53c\ud574\ub97c \uc90d\ub2c8\ub2e4", 2, 1.05f, 1.24f, 2),
         new CatapultData("\ubc14\ub78c \ucd94\uaca9\uc790", "\uc804\uc124", "\uac15\ub825\ud55c \uc7a5\uac70\ub9ac \ubc1c\uc0ac", 0, 1.28f, 0.96f, 4)
     };
-    private static readonly string[] SkillNames = { "\ube60\ub978 \ubc1c\uc0ac", "\uac15\ub825\ud55c \ub3cc", "\ucd94\uac00 \ud22c\uc11d\uae30" };
+    private static readonly string[] SkillNames = { "\ube60\ub978 \ubc1c\uc0ac", "\uac15\ub825\ud55c \ub3cc", "\ucd94\uac00 \ud22c\uc11d\uae30", "\uc5f0\uc18d \ubc1c\uc0ac" };
     private static readonly string[] SkillDescriptions =
     {
         "\uc77c\uc815 \uc2dc\uac04 \ub3d9\uc548 \ub354 \ube60\ub974\uac8c \ubc1c\uc0ac\ud569\ub2c8\ub2e4.",
         "\uc77c\uc815 \uc2dc\uac04 \ub3d9\uc548 \uacf5\uaca9\ub825\uc774 \uc99d\uac00\ud569\ub2c8\ub2e4.",
-        "\uc77c\uc815 \uc2dc\uac04 \ub3d9\uc548 \ucd94\uac00 \ud22c\uc11d\uae30\uac00 \ud568\uaed8 \ubc1c\uc0ac\ud569\ub2c8\ub2e4."
+        "\uc77c\uc815 \uc2dc\uac04 \ub3d9\uc548 \ucd94\uac00 \ud22c\uc11d\uae30\uac00 \ud568\uaed8 \ubc1c\uc0ac\ud569\ub2c8\ub2e4.",
+        "\uc7ac\uc0ac\uc6a9 \ub300\uae30 \uc5c6\uc774 \ubaa8\ub4e0 \ud22c\uc11d\uae30\uac00 \uc5f0\uc18d\uc73c\ub85c \ub3cc\uc744 \ubc1c\uc0ac\ud569\ub2c8\ub2e4."
     };
-    private static readonly int[] SkillPrices = { 250, 300, 500 };
-    private static readonly int[] SkillUnlockLevels = { 2, 2, 5 };
+    private static readonly int[] SkillPrices = { 250, 300, 500, 650 };
+    private static readonly int[] SkillUnlockLevels = { 2, 2, 5, 3 };
     private static string Key(string key) { return "Catapult.Profile." + key; }
 
     static CatapultProfile()
@@ -58,6 +60,7 @@ public static class CatapultProfile
     public static int AttackUpgrade { get { return GetUpgrade("Attack"); } }
     public static int PowerUpgrade { get { return GetUpgrade("Power"); } }
     public static int ReloadUpgrade { get { return GetUpgrade("Reload"); } }
+    public static int CatapultCount { get { return 1 + GetUpgrade("Catapults"); } }
     public static int GetCatapultCount() { return CatapultCatalog.Length; }
     public static CatapultData GetCatapult(int id) { return CatapultCatalog[Mathf.Clamp(id, 0, CatapultCatalog.Length - 1)]; }
     public static bool OwnsCatapult(int id) { return id >= 0 && id < CatapultCatalog.Length && (PlayerPrefs.GetInt(Key("OwnedCatapults"), 1) & (1 << id)) != 0; }
@@ -69,12 +72,12 @@ public static class CatapultProfile
     public static int GetSkillPrice(int id) { return SkillPrices[Mathf.Clamp(id, 0, SkillPrices.Length - 1)]; }
     public static int GetSkillLevel(int id) { return PlayerPrefs.GetInt(Key("SkillLevel." + id), 0); }
 
-    public static int GetUpgrade(int index) { string[] n = { "Attack", "Power", "Reload" }; return GetUpgrade(n[Mathf.Clamp(index, 0, n.Length - 1)]); }
+    public static int GetUpgrade(int index) { string[] n = { "Attack", "Power", "Reload", "Catapults" }; return GetUpgrade(n[Mathf.Clamp(index, 0, n.Length - 1)]); }
     private static int GetUpgrade(string name) { return Mathf.Clamp(PlayerPrefs.GetInt(Key("Upgrade." + name), 0), 0, MaxUpgradeLevel); }
     public static int GetUpgradeCost(int index) { return 120 + GetUpgrade(index) * 130; }
     public static bool TryUpgrade(int index)
     {
-        string[] n = { "Attack", "Power", "Reload" }; index = Mathf.Clamp(index, 0, n.Length - 1);
+        string[] n = { "Attack", "Power", "Reload", "Catapults" }; index = Mathf.Clamp(index, 0, n.Length - 1);
         int level = GetUpgrade(index), cost = GetUpgradeCost(index);
         if (level >= MaxUpgradeLevel || Coins < cost) return false;
         AddCoins(-cost); PlayerPrefs.SetInt(Key("Upgrade." + n[index]), level + 1); PlayerPrefs.Save(); return true;
