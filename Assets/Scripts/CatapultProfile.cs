@@ -118,8 +118,8 @@ public static class CatapultProfile
         AddCrates(-1);
         int[] weights = { 60, 28, 12 };
         int totalWeight = 0;
-        for (int id = 1; id < CatapultCatalog.Length; id++)
-            if (Level >= CatapultCatalog[id].UnlockLevel) totalWeight += weights[id - 1];
+        for (int candidateId = 1; candidateId < CatapultCatalog.Length; candidateId++)
+            if (Level >= CatapultCatalog[candidateId].UnlockLevel) totalWeight += weights[candidateId - 1];
         int roll = Random.Range(0, totalWeight), id = 1;
         for (int candidate = 1; candidate < CatapultCatalog.Length; candidate++)
         {
